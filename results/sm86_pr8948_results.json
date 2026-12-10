@@ -1,0 +1,76 @@
+{
+  "hardware": {
+    "gpu": "NVIDIA GeForce RTX 3090 24 GB (sm_86, Ampere)",
+    "ram_gib": 62,
+    "os": "Linux x86_64",
+    "toolchain": "CUDA 12.8.93, GCC 13.3.0"
+  },
+  "stack": {
+    "engine": "Strata v0.1.78 + PR #8948 (04b40e2ad, W64 + STRATA_TIER2_FAST=1)",
+    "trunk_quant": "UD-IQ4_XS (100% GPU, 10240/10240 experts)",
+    "ple_quant": "Q8_0 (RAM-locked, --ple-io ram, 20.3 GiB)",
+    "kv_quant": "int8 (--kv-resident 8192 + STRATA_KV_STREAM_FAST=1 + STRATA_KV_HOST_LAZY=1)",
+    "drafter": "DFlash2 Q4_0 + Q4_0 selector (213 MiB, --draft-tap block-input --spec 8 --draft-conf 0.35) + W64 suffix draft (--suffix-draft 3 --lookup-max-t 64)"
+  },
+  "solo_128k_121880_tokens": {
+    "streamed_kv_resident_8192": {
+      "resident_experts": 10240,
+      "prefill_tok_s": 6496.79,
+      "prefill_s": 18.76,
+      "decode_at_122k_tok_s": 218.68,
+      "tok_per_round": 2.27,
+      "needle_pass": true
+    },
+    "vram_kv_grow": {
+      "resident_experts": 9598,
+      "prefill_tok_s": 6407.8,
+      "prefill_s": 19.02,
+      "decode_at_122k_tok_s": 206.05,
+      "tok_per_round": 2.24,
+      "needle_pass": true
+    }
+  },
+  "serve_128k_lanes": {
+    "6x128k_kv_resident_8192": {
+      "total_slot_context": 786432,
+      "resident_experts": 10240,
+      "vram_free_idle_mib": 1121,
+      "vram_free_post_c6_mib": 961,
+      "c6_agg_tok_s": 411.5,
+      "c6_per_stream_tok_s": 68.6
+    },
+    "8x128k_kv_resident_8192": {
+      "total_slot_context": 1048576,
+      "resident_experts": 10026,
+      "vram_free_idle_mib": 769,
+      "vram_free_post_c8_mib": 459,
+      "c8_agg_tok_s": 375.8,
+      "c8_per_stream_tok_s": 47.0
+    },
+    "2x128k_vram_only_kv": {
+      "total_slot_context": 262144,
+      "resident_experts": 9031,
+      "vram_free_idle_mib": 773,
+      "vram_free_post_c2_mib": 625,
+      "c2_agg_tok_s": 189.7,
+      "c2_per_stream_tok_s": 94.9
+    },
+    "6x64k_kv_resident_8192": {
+      "total_slot_context": 393216,
+      "resident_experts": 10240,
+      "vram_free_idle_mib": 1811,
+      "vram_free_post_c6_mib": 1577,
+      "c1_warm_tok_s": 361.6,
+      "c4_agg_tok_s": 355.2,
+      "c6_agg_tok_s": 428.2
+    }
+  },
+  "solo_n3_medians": {
+    "hard_prose_256": { "default_on_exact": 283.1, "tier2_fast": 289.94 },
+    "struct_json_256": { "default_on_exact": 321.3, "tier2_fast": 335.25 },
+    "code_400": { "default_on_exact": 348.3, "tier2_fast": 372.66, "pr8860_t2": 377.54 },
+    "w64_edit_384": { "default_on_exact": 450.16, "tier2_fast": 425.22 },
+    "prefill_17354_e2e": { "default_on_exact": 5825.7, "tier2_fast": 6492.9, "pr8860_t2": 6569.3 },
+    "prefill_17354_kern": { "default_on_exact": 6096.8, "tier2_fast": 6829.9, "pr8860_t2": 6914.6 }
+  }
+}

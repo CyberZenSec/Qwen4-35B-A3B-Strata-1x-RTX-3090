@@ -1,0 +1,26 @@
+[Unit]
+Description=Qwen4-35B-A3B Strata sm_86 Server (6x128K)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=YOUR_USER
+Group=YOUR_USER
+Environment=STRATA_HOME=/home/YOUR_USER/strata-qwen4
+Environment=PORT=18038
+Environment=MAX_CTX=131072
+Environment=BATCH=6
+Environment=KV_RESIDENT=8192
+Environment=BATCH_DF2=0
+Environment=TIER2_FAST=1
+Environment=EFFORT=off
+# Critical: allows locking the 20.3 GiB Q8_0 PLE table in RAM (avoids reclaim stalls)
+LimitMEMLOCK=infinity
+ExecStart=/home/YOUR_USER/Qwen4-35B-A3B-Strata-1x-RTX-3090/serve.sh
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=30
+
+[Install]
+WantedBy=multi-user.target
