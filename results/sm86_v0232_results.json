@@ -1,0 +1,127 @@
+{
+  "date": "2026-12-15",
+  "host": "1x NVIDIA RTX 3090 24 GB (sm_86, Linux x86_64, CUDA 12.8.93, GCC 13.3.0, AVX-VNNI)",
+  "model": "Qwen4-35B-A3B UD-IQ4_XS + Q8_0 RAM PLE + int8 KV (--kv-resident 8192) + DFlash2 q4sel (213 MiB)",
+  "strata_release": "v0.2.32",
+  "strata_commit": "5b5df5c",
+  "strata_engine": "0.1.81",
+  "strata_control": "0.1.82",
+  "runs": [
+    {
+      "label": "pr8948-w64-6x128k-baseline",
+      "build": "v0.1.78 + PR #8948 (04b40e2ad, W64, STRATA_TIER2_FAST=1, STRATA_PROMPT_ATTN_P2=0)",
+      "batch": 6,
+      "max_context": 131072,
+      "kv_resident": 8192,
+      "resident_experts": "10240/10240",
+      "vram_free_mib": 1121,
+      "solo": {
+        "code": { "tok": 256, "dec_tps": 460.6, "wall_tps": 364.2, "draft_acc": 206, "draft_n": 267 },
+        "json": { "tok": 256, "dec_tps": 417.6, "wall_tps": 334.7, "draft_acc": 205, "draft_n": 343 },
+        "prose": { "tok": 256, "dec_tps": 273.3, "wall_tps": 241.9, "draft_acc": 136, "draft_n": 226 }
+      },
+      "prefill": {
+        "4k": { "prompt_tok": 4735, "prompt_tps": 4881.9, "prompt_ms": 969.9, "dec_tps": 282.6 },
+        "16k": { "prompt_tok": 19296, "prompt_tps": 5797.0, "prompt_ms": 3328.6, "dec_tps": 281.6 }
+      },
+      "multi": {
+        "c4": { "total_tok": 800, "wall_s": 2.9, "agg_tps": 275.5, "per_lane_tps": 68.9 },
+        "c6": { "total_tok": 1200, "wall_s": 3.51, "agg_tps": 341.6, "per_lane_tps": 56.9 }
+      },
+      "tool_call": true
+    },
+    {
+      "label": "v0232-prebuilt-w16-stock-6x128k",
+      "build": "official v0.2.32 prebuilt strata-q4-lite-0.1.81 (W16, stock defaults)",
+      "batch": 6,
+      "max_context": 131072,
+      "kv_resident": 8192,
+      "resident_experts": "10240/10240",
+      "vram_free_mib": 1319,
+      "solo": {
+        "code": { "tok": 256, "dec_tps": 340.4, "wall_tps": 286.0, "draft_acc": 194, "draft_n": 280 },
+        "json": { "tok": 256, "dec_tps": 368.8, "wall_tps": 304.6, "draft_acc": 205, "draft_n": 298 },
+        "prose": { "tok": 256, "dec_tps": 275.5, "wall_tps": 229.1, "draft_acc": 154, "draft_n": 236 }
+      },
+      "prefill": {
+        "4k": { "prompt_tok": 4735, "prompt_tps": 4360.0, "prompt_ms": 1086.0, "dec_tps": 312.1 },
+        "16k": { "prompt_tok": 19296, "prompt_tps": 5074.3, "prompt_ms": 3802.7, "dec_tps": 245.7 }
+      },
+      "multi": {
+        "c4": { "total_tok": 800, "wall_s": 3.55, "agg_tps": 225.1, "per_lane_tps": 56.3 },
+        "c6": { "total_tok": 1200, "wall_s": 3.82, "agg_tps": 314.5, "per_lane_tps": 52.4 }
+      },
+      "tool_call": true
+    },
+    {
+      "label": "v0232-prebuilt-w16-pr9141-6x128k",
+      "build": "official v0.2.32 prebuilt strata-q4-lite-0.1.81 (W16, #9141 VRAM/serving flags)",
+      "batch": 6,
+      "max_context": 131072,
+      "kv_resident": 8192,
+      "resident_experts": "10240/10240",
+      "vram_free_mib": 1967,
+      "solo": {
+        "code": { "tok": 256, "dec_tps": 379.1, "wall_tps": 319.6, "draft_acc": 198, "draft_n": 274 },
+        "json": { "tok": 256, "dec_tps": 392.5, "wall_tps": 329.1, "draft_acc": 205, "draft_n": 309 },
+        "prose": { "tok": 256, "dec_tps": 280.0, "wall_tps": 249.9, "draft_acc": 154, "draft_n": 261 }
+      },
+      "prefill": {
+        "4k": { "prompt_tok": 4735, "prompt_tps": 4755.4, "prompt_ms": 995.7, "dec_tps": 326.2 },
+        "16k": { "prompt_tok": 19296, "prompt_tps": 5327.4, "prompt_ms": 3622.0, "dec_tps": 246.7 }
+      },
+      "multi": {
+        "c4": { "total_tok": 800, "wall_s": 2.84, "agg_tps": 282.1, "per_lane_tps": 70.5 },
+        "c6": { "total_tok": 1200, "wall_s": 3.55, "agg_tps": 337.8, "per_lane_tps": 56.3 }
+      },
+      "tool_call": true
+    },
+    {
+      "label": "v0232-w64-6x128k",
+      "build": "native sm_86-real v0.2.32 (5b5df5c, W64, #9141 VRAM/serving flags, P2=3 off)",
+      "batch": 6,
+      "max_context": 131072,
+      "kv_resident": 8192,
+      "resident_experts": "10240/10240",
+      "vram_free_mib": 1753,
+      "solo": {
+        "code": { "tok": 256, "dec_tps": 385.2, "wall_tps": 327.1, "draft_acc": 198, "draft_n": 274 },
+        "json": { "tok": 256, "dec_tps": 347.7, "wall_tps": 299.5, "draft_acc": 204, "draft_n": 467 },
+        "prose": { "tok": 256, "dec_tps": 266.4, "wall_tps": 241.3, "draft_acc": 150, "draft_n": 289 }
+      },
+      "prefill": {
+        "4k": { "prompt_tok": 4735, "prompt_tps": 4998.4, "prompt_ms": 947.3, "dec_tps": 355.4 },
+        "16k": { "prompt_tok": 19296, "prompt_tps": 5814.0, "prompt_ms": 3318.9, "dec_tps": 335.5 }
+      },
+      "multi": {
+        "c4": { "total_tok": 800, "wall_s": 2.59, "agg_tps": 308.5, "per_lane_tps": 77.1 },
+        "c6": { "total_tok": 1200, "wall_s": 3.31, "agg_tps": 362.0, "per_lane_tps": 60.3 }
+      },
+      "tool_call": true
+    },
+    {
+      "label": "v0232-w64-8x128k",
+      "build": "native sm_86-real v0.2.32 (5b5df5c, W64, #9141 VRAM/serving flags, P2=3 off)",
+      "batch": 8,
+      "max_context": 131072,
+      "kv_resident": 8192,
+      "resident_experts": "10240/10240",
+      "vram_free_mib": 1055,
+      "solo": {
+        "code": { "tok": 256, "dec_tps": 376.8, "wall_tps": 320.6, "draft_acc": 197, "draft_n": 275 },
+        "json": { "tok": 256, "dec_tps": 345.9, "wall_tps": 298.1, "draft_acc": 204, "draft_n": 467 },
+        "prose": { "tok": 256, "dec_tps": 265.9, "wall_tps": 240.4, "draft_acc": 150, "draft_n": 289 }
+      },
+      "prefill": {
+        "4k": { "prompt_tok": 4735, "prompt_tps": 4987.4, "prompt_ms": 949.4, "dec_tps": 330.7 },
+        "16k": { "prompt_tok": 19296, "prompt_tps": 5783.0, "prompt_ms": 3336.7, "dec_tps": 277.8 }
+      },
+      "multi": {
+        "c4": { "total_tok": 800, "wall_s": 2.56, "agg_tps": 312.3, "per_lane_tps": 78.1 },
+        "c6": { "total_tok": 1200, "wall_s": 3.37, "agg_tps": 355.6, "per_lane_tps": 59.3 },
+        "c8": { "total_tok": 1600, "wall_s": 4.08, "agg_tps": 392.5, "per_lane_tps": 49.1 }
+      },
+      "tool_call": true
+    }
+  ]
+}

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Launch Qwen4-35B-A3B on 1x RTX 3090 24 GB: 6 lanes x 128K ctx, 100% GPU-resident experts.
+# Launch Qwen4-35B-A3B on 1x RTX 3090 24 GB: 8 lanes x 128K ctx (1.05M total), 100% GPU-resident experts (Strata v0.2.32 W64).
 set -euo pipefail
 
 STRATA_HOME="${STRATA_HOME:-$HOME/strata-qwen4}"
@@ -10,13 +10,13 @@ PYBIN="${PYBIN:-python3}"
 
 HOST="${HOST:-0.0.0.0}"
 PORT="${PORT:-18038}"
-MAX_CTX="${MAX_CTX:-131072}"          # 128K per lane (set 65536 for 6x64K)
-BATCH="${BATCH:-6}"                   # 6 concurrent lanes = 786K total slot ctx
+MAX_CTX="${MAX_CTX:-131072}"          # 128K per lane (set 65536 for 8x64K)
+BATCH="${BATCH:-8}"                   # 8 concurrent lanes = 1.05M total slot ctx (set 6 for 1,753 MiB free VRAM)
 KV_RESIDENT="${KV_RESIDENT:-8192}"    # 8K hot KV/lane in VRAM; full 128K streamed from pinned RAM
 CONV_CACHE_MIB="${CONV_CACHE_MIB:-4096}"
 BATCH_DF2="${BATCH_DF2:-0}"           # DFlash2 on solo (c=1), off during multi-lane batching
 EFFORT="${EFFORT:-off}"               # off | low | medium | high
-TIER2_FAST="${TIER2_FAST:-1}"         # 1 = PR #8948 33 speed switches; 0 = bit-exact defaults
+PR9141_TUNED="${PR9141_TUNED:-1}"     # 1 = v0.2.32 (#9141) VRAM reclamation + serving stack (P2=3 kept OFF)
 
 TRUNK_GGUF="${TRUNK_GGUF:-$MODELS_DIR/trunk40-UD-IQ4_XS.gguf}"
 PACK_DIR="${PACK_DIR:-$MODELS_DIR/pack}"
@@ -37,7 +37,7 @@ cfg_path = sys.argv[1]
 batch = int("$BATCH")
 kv_res = int("$KV_RESIDENT")
 bdf2 = "$BATCH_DF2"
-tier2 = "$TIER2_FAST"
+pr9141_tuned = "$PR9141_TUNED"
 
 args = [
     "--pack", "$PACK_DIR",
@@ -51,7 +51,7 @@ args = [
     "--vram-reserve-mib", "768" if batch > 1 else "512",
     "--max-context", "$MAX_CTX",
     "--kv", "int8",
-    "--prompt-cache", "6",
+    "--prompt-cache", str(batch),
     "--prompt-cache-every", "2048",
     "--prompt-cache-tail",
     "--conversation-cache-mib", "$CONV_CACHE_MIB",
@@ -73,8 +73,28 @@ if batch > 1:
     args += ["--batch", str(batch)]
 
 env = {}
-if tier2 == "1":
-    env["STRATA_TIER2_FAST"] = "1"
+if pr9141_tuned == "1":
+    # Strata v0.2.32 (#9141) VRAM reclamation (+630..846 MiB free) + serving & sm_86 fast paths.
+    # STRATA_PROMPT_ATTN_P2=3 stays OFF to avoid 8-bit softmax clipping on sharp tool prompts (#8948).
+    env.update({
+        "STRATA_NATIVE_DENSE_ARENA": "1",
+        "STRATA_CUDA_STACK_BYTES": "256",
+        "STRATA_SHARED_KV_POOL": "1",
+        "STRATA_PREFIX_COW": "1",
+        "STRATA_GDN_W64_PIPE": "1",
+        "STRATA_DF2_OVERLAP_CTX": "1",
+        "STRATA_DF2_KV_FUSE": "1",
+        "STRATA_IQ3_SH9": "1",
+        "STRATA_ROUTER_FUSED": "1",
+        "STRATA_KV_STREAM_FAST": "1",
+        "STRATA_KV_HOST_LAZY": "1",
+        "STRATA_PF_R16": "1",
+        "STRATA_PF_DM16": "1",
+        "STRATA_GDN_TC_NP": "1",
+        "STRATA_DENSE_I8_TC_MIN_T": "8",
+        "STRATA_DENSE_I8_TC_Q8_ONLY": "1",
+        "STRATA_VERIFY_DEVICE_HITS": "1",
+    })
 if batch > 1:
     env["STRATA_BATCH_DF2"] = bdf2
 
