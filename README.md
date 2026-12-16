@@ -1,5 +1,7 @@
 # Qwen4-35B-A3B on 1× RTX 3090 24 GB — 6×128K (`428 tok/s` @ `c=6`) & 8×128K (`1.05M` Ctx), Strata `v0.2.32` `W64`
 
+![NVIDIA RTX 3090 24 GB — Qwen4-35B-A3B 428.2 tok/s @ c=6](assets/rtx3090-428tps-twitter.png)
+
 Reproducible recipe for serving **Qwen4-35B-A3B (`UD-IQ4_XS`)** on a **single NVIDIA RTX 3090 24 GB (`sm_86`)** while keeping **100% of MoE experts (`10,240 / 10,240`) resident in VRAM** with the **`zero-doorbell` CUDA graph active**, **zero CUDA graph evictions**, and up to **`428.2 tok/s` aggregate decode at `c=6`** (`75.1 tok/s` per stream, `1,221 MiB` startup free VRAM).
 
 > **What's new in this update (`Strata v0.2.32`, `5b5df5c`, engine `0.1.81` + Control `0.1.82`):**  
