@@ -11,9 +11,13 @@ Environment=STRATA_HOME=/home/YOUR_USER/strata-qwen4
 Environment=PORT=18038
 Environment=MAX_CTX=131072
 Environment=BATCH=6
-Environment=KV_RESIDENT=8192
-Environment=BATCH_DF2=0
-Environment=TIER2_FAST=1
+Environment=KV_RESIDENT=12288
+Environment=BATCH_DF2=1
+Environment=BATCH_WIDE_DF2=1
+Environment=BATCH_DF2_CONF=0
+Environment=BATCH_DF2_MAXX=3
+Environment=BATCH_SUFFIX=0
+Environment=PR9141_TUNED=1
 Environment=EFFORT=off
 # Critical: allows locking the 20.3 GiB Q8_0 PLE table in RAM (avoids reclaim stalls)
 LimitMEMLOCK=infinity

@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Launch Qwen4-35B-A3B on 1x RTX 3090 24 GB: 6 lanes x 128K ctx (16K hot VRAM KV/lane), 100% GPU-resident experts (Strata v0.2.32 W64).
+# Launch Qwen4-35B-A3B on 1x RTX 3090 24 GB: 6 lanes x 128K ctx (12K hot VRAM KV/lane),
+# fixed-width batch DFlash2 (MAXX=3, CONF=0, 0 graph evictions), 100% GPU-resident experts + zero-doorbell (Strata v0.2.32 W64).
 set -euo pipefail
 
 STRATA_HOME="${STRATA_HOME:-$HOME/strata-qwen4}"
@@ -12,11 +13,14 @@ HOST="${HOST:-0.0.0.0}"
 PORT="${PORT:-18038}"
 MAX_CTX="${MAX_CTX:-131072}"          # 128K per lane
 BATCH="${BATCH:-6}"                   # 6 concurrent lanes = 786K total slot ctx (set BATCH=8 KV_RESIDENT=8192 for 8x128K)
-KV_RESIDENT="${KV_RESIDENT:-16384}"   # 16K hot KV/lane in VRAM (95-98% VRAM hit at 16K ctx); full 128K streamed from pinned RAM
+KV_RESIDENT="${KV_RESIDENT:-12288}"   # 12K hot KV/lane in VRAM (1,221 MiB startup free VRAM + 100% zero-doorbell graph; 87.2% VRAM hit at 15.5K ctx)
 CONV_CACHE_MIB="${CONV_CACHE_MIB:-4096}"
-BATCH_DF2="${BATCH_DF2:-0}"           # 0 = zero graph eviction + peak c=1 & cached-16K multi-lane; 1 = wide fused DF2 on short ctx
+BATCH_DF2="${BATCH_DF2:-1}"           # 1 = fixed-width batch DFlash2 (up to 428 tok/s @ c=6, 0 graph evictions); 0 = solo-only DFlash2
 BATCH_WIDE_DF2="${BATCH_WIDE_DF2:-1}" # Required on sm_86 with --spec 8 when BATCH_DF2=1 (win_cap=64)
-DF2_MAX_ACTIVE="${DF2_MAX_ACTIVE:-4}" # Auto-backoff DFlash2 above 4 active slots when BATCH_DF2=1
+BATCH_DF2_CONF="${BATCH_DF2_CONF:-0}" # 0 = fixed draft width across active slots (eliminates CUDA graph eviction thrashing)
+BATCH_DF2_MAXX="${BATCH_DF2_MAXX:-3}" # 3 drafts/slot/window (sweet spot on 3090; 0 graph evictions, 55-60% BDONE acceptance)
+BATCH_SUFFIX="${BATCH_SUFFIX:-0}"     # 0 = disable variable-width batch suffix drafts to keep graph shapes bounded
+DF2_MAX_ACTIVE="${DF2_MAX_ACTIVE:-0}" # 0 = draft on all active slots; set >0 (e.g. 4) to auto-backoff above N active slots
 EFFORT="${EFFORT:-off}"               # off | low | medium | high
 PR9141_TUNED="${PR9141_TUNED:-1}"     # 1 = v0.2.32 (#9141) VRAM reclamation + serving stack (P2=3 kept OFF)
 
@@ -101,7 +105,11 @@ if batch > 1:
     env["STRATA_BATCH_DF2"] = bdf2
     if bdf2 != "0":
         env["STRATA_BATCH_WIDE_DF2"] = "$BATCH_WIDE_DF2"
-        env["STRATA_DF2_MAX_ACTIVE_SLOTS"] = "$DF2_MAX_ACTIVE"
+        env["STRATA_BATCH_DF2_CONF"] = "$BATCH_DF2_CONF"
+        env["STRATA_BATCH_DF2_MAXX"] = "$BATCH_DF2_MAXX"
+        env["STRATA_BATCH_SUFFIX"] = "$BATCH_SUFFIX"
+        if int("$DF2_MAX_ACTIVE") > 0:
+            env["STRATA_DF2_MAX_ACTIVE_SLOTS"] = "$DF2_MAX_ACTIVE"
 
 cfg = {
     "exe": "$BIN_DIR/strata",

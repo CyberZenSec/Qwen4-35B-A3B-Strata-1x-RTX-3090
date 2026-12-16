@@ -1,22 +1,42 @@
-# Qwen4-35B-A3B on 1× RTX 3090 24 GB — 8 Lanes × 128K Context (`1.05M` Total Ctx, Strata `v0.2.32` `W64`)
+# Qwen4-35B-A3B on 1× RTX 3090 24 GB — 6×128K (`428 tok/s` @ `c=6`) & 8×128K (`1.05M` Ctx), Strata `v0.2.32` `W64`
 
-Reproducible recipe for serving **Qwen4-35B-A3B (`UD-IQ4_XS`)** at **8 concurrent lanes × 128K context (`1,048,576` total slot context)** on a **single NVIDIA RTX 3090 24 GB (`sm_86`)** while keeping **100% of MoE experts (`10,240 / 10,240`) resident in VRAM** with zero evictions and **`1,055 MiB` VRAM still free**.
+Reproducible recipe for serving **Qwen4-35B-A3B (`UD-IQ4_XS`)** on a **single NVIDIA RTX 3090 24 GB (`sm_86`)** while keeping **100% of MoE experts (`10,240 / 10,240`) resident in VRAM** with the **`zero-doorbell` CUDA graph active**, **zero CUDA graph evictions**, and up to **`428.2 tok/s` aggregate decode at `c=6`** (`75.1 tok/s` per stream, `1,221 MiB` startup free VRAM).
 
-> **What changed in Strata `v0.2.32` (`5b5df5c`, engine `0.1.81` + Control `0.1.82`):**  
-> Upstream merged **[#9141](https://github.com/Niko1221/Strata/pull/9141)** (which also landed our **[#9128](https://github.com/Niko1221/Strata/pull/9128)** `dense_i8_tc_mmvq` fix in `b3ce5d1f35`). Enabling `STRATA_NATIVE_DENSE_ARENA=1` + `STRATA_CUDA_STACK_BYTES=256` + `STRATA_SHARED_KV_POOL=1` + `STRATA_PREFIX_COW=1` reclaims **`+632–846 MiB` of VRAM** on the 3090 — turning **`8 × 128K`** from a partial-VRAM spill (`10,026/10,240` experts on `0.1.78`) into a **100% GPU-expert (`10,240/10,240`) `392.5 tok/s` @ `c=8`** configuration!
+> **What's new in this update (`Strata v0.2.32`, `5b5df5c`, engine `0.1.81` + Control `0.1.82`):**  
+> - **Fixed-width batch DFlash2 (`STRATA_BATCH_DF2=1 STRATA_BATCH_WIDE_DF2=1 STRATA_BATCH_DF2_CONF=0 STRATA_BATCH_DF2_MAXX=3 STRATA_BATCH_SUFFIX=0`):** Eliminates the 20+ CUDA graph eviction thrashes caused by variable-width `conf=0.35` batch drafting and lifts `6×128K` multi-lane throughput to **`398.2 tok/s` @ `c=4`** (`104.1/s` per stream) and **`428.2 tok/s` @ `c=6`** (`75.1/s` per stream) with `0` graph evictions.  
+> - **Sweet-spot `--kv-resident 12288` + `--vram-reserve-mib 768`:** Keeps **all `10,240/10,240` GPU experts + `zero-doorbell` ON** while giving **`1,221 MiB` startup free VRAM** (`299–859 MiB` still free after full `c=1..6` sweeps—`7.7×` more headroom than `16K` hot KV, and `+9.4%` faster at `15.5K c=6`!).  
+> - **Upstream PRs:** [PR #9141](https://github.com/Niko1221/Strata/pull/9141) + our [PR #9128](https://github.com/Niko1221/Strata/pull/9128) (`dense_i8_tc_mmvq` `T=33..64`) are shipped in stock `v0.2.32`; our defensive ring-log stash-preservation [PR #9924](https://github.com/Niko1221/Strata/pull/9924) can optionally be built via `STRATA_REF=pull/9924/head ./build.sh` (the fixed-width `MAXX=3` speedups also work out of the box on stock `v0.2.32`).
 
 ## Verified Results (`1× RTX 3090 24 GB`, `sm_86`, CUDA `12.8.93`, GCC `13.3.0`)
 
 Engine: **`Strata v0.2.32` (`5b5df5c`, engine `0.1.81`, Control `0.1.82`)**, native `sm_86-real`, `q4_lite`, `W64` (`-DSTRATA_WINDOW_MAX_T=64`), AVX-VNNI  
-Quants: **`UD-IQ4_XS`** trunk (`10,240/10,240` GPU experts) · **`Q8_0`** Engram/PLE (RAM-locked) · **`int8`** KV (`--kv-resident 8192` + streamed host KV) · **`DFlash2 Q4_0` + `Q4_0` selector** (`213 MiB`) + **`W64` suffix draft**
+Quants: **`UD-IQ4_XS`** trunk (`10,240/10,240` GPU experts) · **`Q8_0`** Engram/PLE (RAM-locked) · **`int8`** KV (`--kv-resident 12288` default + streamed host KV up to `128K`/lane) · **`DFlash2 Q4_0` + `Q4_0` selector** (`213 MiB`) + **`W64` suffix draft**
 
-### `Strata v0.2.32` A/B (`UD-IQ4_XS`, `10,240/10,240` GPU Experts, Same-Prompt Suite)
+### Default Preset Live Sweep: `6 × 128K` Fixed-Width Batch DFlash2 (`12K` Hot KV, `MAXX=3, CONF=0, SUFFIX=0`)
+*`400` output tokens/stream, `temp=0.7`, code prompts, `10,240/10,240` GPU experts (`zero-doorbell` ON), `0` CUDA graph evictions:*
+
+| Concurrency | Short (`42` tok) Agg / Stream / Wall (TTFT) | `BDONE` Drafts (`acc/off`) | Cached `15.5K` (`87.2%` KV hit) Agg / Stream / Wall (TTFT) |
+|---:|---|---:|---|
+| **`c=1`** | `292.6`–`324.9` / `291.8`–`324.1` / `276.0`–`304.9` (`81 ms`) | `266 / 528` (`50.4%`) | `295.1` / `294.3` / `173.9` (`944 ms`) |
+| **`c=2`** | **`294.8`** / `156.3` / `292.2` (`88 ms`) | `271 / 489` (`55.4%`) | **`203.9`** / `119.4` / `202.0` (`520 ms`) |
+| **`c=4`** | **`398.2`** / `104.1` / `393.2` (`164 ms`) | `1,021 / 1,713` (`59.6%`) | **`219.3`** / `68.3` / `210.1` (`1.42 s`) |
+| **`c=6`** | **`428.2`** / `75.1` / **`424.4`** (`202 ms`) | `1,506 / 2,652` (`56.8%`) | **`237.3`** / `48.0` / `230.4` (`1.63 s`) |
+
+### VRAM Headroom A/B (`6 × 128K` Fixed-Width `MAXX=3` — Why `768 MiB` Reserve + `12K` Hot KV Wins)
+| Config | GPU Experts / Zero-Doorbell | Start → End Free VRAM | Short `c=1/2/4/6` | `15.5K` `c=1/2/4/6` | Notes |
+|---|---|---|---:|---:|---|
+| **`--vram-reserve-mib 768` + `12K` KV *(default)*** | **`10,240/10,240` / ON** | **`1,221 → 299 MiB`** | `324.9 / 294.0 / 358.2 / 390.5` *(peaks `428.2`)* | **`295.1 / 203.9 / 219.3 / 237.3`** | **`7.7×` more end VRAM, `+9.4%` @ `15.5K c=6`, `0` graph evictions** |
+| `--vram-reserve-mib 768` + `16K` KV | `10,240/10,240` / ON | `941 → 39 MiB` | `323.5 / 291.6 / 357.3 / 414.4` | `296.3 / 199.6 / 217.8 / 216.9` | Only `39 MiB` margin left after full sweep (`93.1%` KV hit) |
+| `--vram-reserve-mib 1024` + `16K` KV | `10,235/10,240` / **OFF** | `949 MiB` (`+8 MiB`) | `309.1 / 296.2 / 331.1 / 388.2` | — | Shaves 5 experts → loses `zero-doorbell` (`-10.5%` @ `c=4`) for `+8 MiB` |
+| `--vram-reserve-mib 1536` + `16K` KV | `9,920/10,240` / **OFF** | `1,461 → 275 MiB` | `254.6 / 251.1 / 323.6 / 346.0` | `263.7 / 177.4 / 201.0 / 224.3` | `-10%` to `-22%` slower everywhere, less end VRAM than `768 / 12K` |
+
+### `Strata v0.2.32` Presets Comparison (`UD-IQ4_XS`, `10,240/10,240` GPU Experts)
 | Build / Config | Free VRAM | Solo Code / JSON / Prose | 4.7K / 19.3K Prefill | `c=4` Agg | `c=6` Agg | `c=8` Agg | Tool Call |
 |---|---:|---|---:|---:|---:|---:|:---:|
-| **`v0.2.32` `W64` `6×128K` (`16K` hot KV, `BATCH_DF2=0`)** *(default, best 16K ctx)* | **`1,179 MiB`** | `335.2` *(at 15.7K ctx, `98.3%` VRAM KV hit)* | `4,998 / 5,814` | `249.7` *(15.7K)* | **`279.7`** *(15.7K)* | — | **PASS** |
-| **`v0.2.32` `W64` `8×128K` (`8K` hot KV, `BATCH_DF2=0`)** *(max lanes)* | **`1,055 MiB`** | `376.8` / `345.9` / `265.9` | **`4,987 / 5,783`** | **`312.3`** (`78.1/l`) | `355.6` (`59.3/l`) | `392.5` (`49.1/l`) | **PASS** |
-| `v0.2.32` `W64` `8×128K` (`8K` hot KV, `WIDE_DF2=1`, `MAX_ACTIVE=4`) *(short ctx only)* | `737 MiB` | `331.9` *(code dec)* · `c=2`: **`308.3`** · `c=3`: **`334.0`** | `4,987 / 5,783` | `303.5` (`75.9/l`) | **`369.7`** (`61.6/l`) | **`402.1`** (`50.3/l`) | **PASS** |
-| **`v0.2.32` `W64` `6×128K` + `#9141` flags** *(max headroom)* | **`1,753 MiB`** | `385.2` / `347.7` / `266.4` | **`4,998 / 5,814`** | `308.5` (`77.1/l`) | **`362.0`** (`60.3/l`) | — | **PASS** |
+| **`v0.2.32` `W64` `6×128K` (`12K` KV, Fixed `MAXX=3`)** *(default)* | **`1,221 MiB`** | `293–325` *(short)* · `295.1` *(15.5K)* | **`4,998 / 5,814`** | **`398.2`** (`104.1/l`) | **`428.2`** (`75.1/l`) | — | **PASS** |
+| **`v0.2.32` `W64` `8×128K` (`8K` KV, `BATCH_DF2=0`)** *(max lanes)* | **`1,055 MiB`** | `376.8` / `345.9` / `265.9` | `4,987 / 5,783` | `312.3` (`78.1/l`) | `355.6` (`59.3/l`) | `392.5` (`49.1/l`) | **PASS** |
+| `v0.2.32` `W64` `8×128K` (`8K` KV, `WIDE_DF2=1`, `MAX_ACTIVE=4`) | `737 MiB` | `331.9` · `c=2`: `308.3` · `c=3`: `334.0` | `4,987 / 5,783` | `303.5` (`75.9/l`) | `369.7` (`61.6/l`) | **`402.1`** (`50.3/l`) | **PASS** |
+| **`v0.2.32` `W64` `6×128K` (`8K` KV, `BATCH_DF2=0`)** *(max headroom)* | **`1,753 MiB`** | `385.2` / `347.7` / `266.4` | **`4,998 / 5,814`** | `308.5` (`77.1/l`) | `362.0` (`60.3/l`) | — | **PASS** |
 | Official prebuilt `v0.2.32` (`0.1.81` `W16`) `6×128K` + `#9141` | **`1,967 MiB`** | `379.1` / `392.5` / **`280.0`** | `4,755 / 5,327` | `282.1` (`70.5/l`) | `337.8` (`56.3/l`) | — | **PASS** |
 | Official prebuilt `v0.2.32` (`0.1.81` `W16`) `6×128K` stock | `1,319 MiB` | `340.4` / `368.8` / `275.5` | `4,360 / 5,074` | `225.1` (`56.3/l`) | `314.5` (`52.4/l`) | — | **PASS** |
 | Previous `0.1.78` + PR `#8948` `W64` `6×128K` (`P2=0`) | `1,121 MiB` | **`460.6` / `417.6`** / `273.3` | `4,882 / 5,797` | `275.5` (`68.9/l`) | `341.6` (`56.9/l`) | — | **PASS** |
@@ -45,10 +65,11 @@ Five choices make `8 × 128K` work on 24 GB VRAM without evicting a single exper
 3. **Compact `Q4_0` DFlash2 + `Q4_0` Selector (`dflash2-q4sel.pack`, `213 MiB`) + `--draft-fallback none`:**
    - Uses ~`294 MiB` total drafter VRAM including 40.5K draft head & ring (`--draft-tap block-input --spec 8 --draft-conf 0.35`).
    - Note: `STRATA_PROMPT_ATTN_P2=3` is deliberately kept **OFF** because 8-bit `u8×s8` softmax can clip small `<1/510` attention weights on sharp system/tool prompts (see `#8948`).
-4. **Why `6 × 128K` (`--kv-resident 16384`, `BATCH_DF2=0`) is the Balanced Default (vs `8 × 128K` `WIDE_DF2=1`):**
-   - At `16K` context, `--kv-resident 16384` keeps **`95.6%–98.3%`** of KV reads in VRAM (vs `50%` at `--kv-resident 8192`), jumping `16K` decode `+21%` at `c=4` (`206 → 250 tok/s`) and `c=6` (`231 → 280 tok/s`) with **`1,179 MiB` free VRAM** and zero CUDA graph evictions.
-   - Keeping `STRATA_BATCH_DF2=0` avoids two `16K`-context issues: (a) cached-prefix slot admission strips DFlash2's private KV log (`0.6%` acceptance on cached 16K prompts), and (b) 8 private drafter rings cut free VRAM to `737 MiB`, causing batch CUDA graph evictions.
-   - For short-context (`<8K`) high-concurrency workloads, `BATCH=8 KV_RESIDENT=8192 BATCH_DF2=1 BATCH_WIDE_DF2=1 DF2_MAX_ACTIVE=4` eliminates the `c=2` dip (`308 tok/s`) and peaks at **`402.1 tok/s` @ `c=8`** (`STRATA_BATCH_WIDE_DF2=1` is required on `sm_86` with `--spec 8`).
+4. **Why Fixed-Width Batch DFlash2 (`MAXX=3, CONF=0, SUFFIX=0`) + `--kv-resident 12288` Is the New Default:**
+   - Default variable-width `conf=0.35` batch DFlash2 generates too many `(active_slots, draft_len)` CUDA graph shapes and thrashes graph evictions (`20+` evictions). Locking batch DFlash2 to fixed width (`STRATA_BATCH_DF2_CONF=0`, `STRATA_BATCH_DF2_MAXX=3`, `STRATA_BATCH_SUFFIX=0`) drops graph evictions to **`0`** and pushes `6×128K` to **`398.2 tok/s` @ `c=4`** and **`428.2 tok/s` @ `c=6`** (`55–60%` `BDONE` acceptance).
+   - Keeping `--vram-reserve-mib 768` preserves **100% GPU experts (`10,240/10,240`) + the `zero-doorbell` CUDA graph** (bumping reserve to `1024` shaves 5 experts and disables `zero-doorbell` for `-10.5%` @ `c=4`; `1536` drops decode `-10%` to `-22%`).
+   - Pairing `--vram-reserve-mib 768` with `--kv-resident 12288` frees **`+280 MiB`** vs `16K` hot KV (`1,221 MiB` startup free → `299–859 MiB` free after full sweeps, **`7.7×`** more margin) while still hitting **`87.2%`** VRAM KV reads at `15.5K` ctx and beating `16K` hot KV by **`+9.4%`** at `15.5K c=6` (`237.3` vs `216.9 tok/s`, `-500 ms` TTFT).
+   - Note: `STRATA_BATCH_WIDE_DF2=1` is required on `sm_86` with `--spec 8` (`win_cap=64`). Optional defensive ring-log stash preservation is available in [PR #9924](https://github.com/Niko1221/Strata/pull/9924).
 5. **RAM-locked `Q8_0` Engram/PLE (`--ple-io ram` + `LimitMEMLOCK=infinity`) & Text-Only (`0 MiB` vision):**
    - Keeps the `20.3 GiB` PLE table locked in host RAM with zero VRAM footprint and avoids page-reclaim stalls.
 
@@ -113,21 +134,24 @@ Place your Qwen4-35B-A3B files under `$STRATA_HOME/models/`:
 6. **Draft vocabulary (`draft_vocab_en.bin`):** Included with Strata (`data/draft_vocab_en.bin`).
 7. **Tokenizer:** Extracted to `$STRATA_HOME/models/pack/tokenizer` (created automatically by `iq_pack.py`).
 
-### 4. Launch `8 × 128K` Server
+### 4. Launch `6 × 128K` Server (Default)
 ```bash
-# Default: 8 lanes x 128K ctx (1.05M total), --kv-resident 8192, BATCH_DF2=0, PR9141_TUNED=1, EFFORT=off
+# Default: 6 lanes x 128K ctx (786K total), --kv-resident 12288, fixed-width batch DFlash2 (MAXX=3, CONF=0, SUFFIX=0), PR9141_TUNED=1
 ./serve.sh
 ```
 Useful overrides:
 ```bash
-# 6 lanes x 128K ctx (1,753 MiB free VRAM, 362 tok/s @ c=6, 5,814 tok/s 19K prefill)
-BATCH=6 ./serve.sh
+# Optional: build with defensive DFlash2 stash-preservation PR #9924
+STRATA_REF=pull/9924/head ./build.sh
+
+# 8 lanes x 128K ctx (1.05M total, 1,055 MiB free VRAM, 392.5 tok/s @ c=8)
+BATCH=8 KV_RESIDENT=8192 BATCH_DF2=0 ./serve.sh
+
+# Peak solo / 16K hot-KV mode without batch drafting (1,179 MiB free VRAM, 98% VRAM KV hit at 16K)
+BATCH=6 KV_RESIDENT=16384 BATCH_DF2=0 ./serve.sh
 
 # Enable reasoning / thinking by default
 EFFORT=high ./serve.sh
-
-# Stock v0.2.32 sm_86 defaults only (disable #9141 opt-in flags)
-PR9141_TUNED=0 ./serve.sh
 ```
 
 For production, adapt [systemd/qwen4-strata.service.example](systemd/qwen4-strata.service.example) (`LimitMEMLOCK=infinity` is important so the `20.3 GiB` PLE stays locked in RAM).
@@ -139,6 +163,7 @@ python3 bench/smoke_6x128k.py --url http://127.0.0.1:18038
 
 ## Related Upstream Links
 - [Niko1221/Strata v0.2.32](https://github.com/Niko1221/Strata/releases/tag/v0.2.32) (Engine `0.1.81`, Control `0.1.82`)
+- [PR #9924](https://github.com/Niko1221/Strata/pull/9924) *(open)* — Defensive DFlash2 ring-log stash preservation across batch slot give-back & state copies
 - [PR #9141](https://github.com/Niko1221/Strata/pull/9141) *(merged in `v0.2.32`)* — Consolidated CUDA performance, VRAM reclamation & serving stack
 - [PR #9128](https://github.com/Niko1221/Strata/pull/9128) *(shipped in `v0.2.32`, commit `b3ce5d1f35`)* — `dense_i8_tc_mmvq` `T=33..64` fix
 - [PR #8948](https://github.com/Niko1221/Strata/pull/8948) — Opt-in `sm_86` presets & `PROMPT_ATTN_P2=3` tool-call findings

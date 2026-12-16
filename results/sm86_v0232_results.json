@@ -122,6 +122,39 @@
         "c8": { "total_tok": 1600, "wall_s": 4.08, "agg_tps": 392.5, "per_lane_tps": 49.1 }
       },
       "tool_call": true
+    },
+    {
+      "label": "v0232-w64-6x128k-fixed-df2-12k",
+      "build": "native sm_86-real v0.2.32 (5b5df5c, W64, #9141 VRAM/serving flags + PR #9924 defensive stash fix, fixed-width batch DF2: CONF=0 MAXX=3 SUFFIX=0)",
+      "batch": 6,
+      "max_context": 131072,
+      "kv_resident": 12288,
+      "vram_reserve_mib": 768,
+      "resident_experts": "10240/10240",
+      "zero_doorbell_graph": true,
+      "vram_free_start_mib": 1221,
+      "vram_free_end_short_mib": 859,
+      "vram_free_end_full_ab_mib": 299,
+      "graph_evictions": 0,
+      "short_400tok_temp07": {
+        "c1": { "agg_dec_tps": 292.6, "stream_tps": 291.8, "wall_tps": 276.0, "ttft_ms": 81, "bdone_acc": 266, "bdone_off": 528 },
+        "c2": { "agg_dec_tps": 294.8, "stream_tps": 156.3, "wall_tps": 292.2, "ttft_ms": 88, "bdone_acc": 271, "bdone_off": 489 },
+        "c4": { "agg_dec_tps": 398.2, "stream_tps": 104.1, "wall_tps": 393.2, "ttft_ms": 164, "bdone_acc": 1021, "bdone_off": 1713 },
+        "c6": { "agg_dec_tps": 428.2, "stream_tps": 75.1, "wall_tps": 424.4, "ttft_ms": 202, "bdone_acc": 1506, "bdone_off": 2652 }
+      },
+      "cached_15_5k_400tok_temp07": {
+        "kv_vram_hit_pct": 87.2,
+        "c1": { "agg_dec_tps": 295.1, "stream_tps": 294.3, "wall_tps": 173.9, "ttft_ms": 944 },
+        "c2": { "agg_dec_tps": 203.9, "stream_tps": 119.4, "wall_tps": 202.0, "ttft_ms": 520 },
+        "c4": { "agg_dec_tps": 219.3, "stream_tps": 68.3, "wall_tps": 210.1, "ttft_ms": 1420 },
+        "c6": { "agg_dec_tps": 237.3, "stream_tps": 48.0, "wall_tps": 230.4, "ttft_ms": 1631 }
+      },
+      "vram_headroom_ab": {
+        "reserve_768_kv_12288": { "experts": "10240/10240", "zero_doorbell": true, "start_free_mib": 1221, "end_free_mib": 299, "short_c1_c6": [324.9, 294.0, 358.2, 390.5], "ctx15k_c1_c6": [295.1, 203.9, 219.3, 237.3] },
+        "reserve_768_kv_16384": { "experts": "10240/10240", "zero_doorbell": true, "start_free_mib": 941, "end_free_mib": 39, "short_c1_c6": [323.5, 291.6, 357.3, 414.4], "ctx15k_c1_c6": [296.3, 199.6, 217.8, 216.9] },
+        "reserve_1024_kv_16384": { "experts": "10235/10240", "zero_doorbell": false, "start_free_mib": 949, "short_c1_c6": [309.1, 296.2, 331.1, 388.2] },
+        "reserve_1536_kv_16384": { "experts": "9920/9920", "zero_doorbell": false, "start_free_mib": 1461, "end_free_mib": 275, "short_c1_c6": [254.6, 251.1, 323.6, 346.0], "ctx15k_c1_c6": [263.7, 177.4, 201.0, 224.3] }
+      }
     }
   ]
 }
