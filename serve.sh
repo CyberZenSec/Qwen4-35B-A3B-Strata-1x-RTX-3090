@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Launch Qwen4-35B-A3B on 1x RTX 3090 24 GB: 8 lanes x 128K ctx (1.05M total), 100% GPU-resident experts (Strata v0.2.32 W64).
+# Launch Qwen4-35B-A3B on 1x RTX 3090 24 GB: 6 lanes x 128K ctx (16K hot VRAM KV/lane), 100% GPU-resident experts (Strata v0.2.32 W64).
 set -euo pipefail
 
 STRATA_HOME="${STRATA_HOME:-$HOME/strata-qwen4}"
@@ -10,13 +10,13 @@ PYBIN="${PYBIN:-python3}"
 
 HOST="${HOST:-0.0.0.0}"
 PORT="${PORT:-18038}"
-MAX_CTX="${MAX_CTX:-131072}"          # 128K per lane (set 65536 for 8x64K)
-BATCH="${BATCH:-8}"                   # 8 concurrent lanes = 1.05M total slot ctx (set 6 for 1,753 MiB free VRAM)
-KV_RESIDENT="${KV_RESIDENT:-8192}"    # 8K hot KV/lane in VRAM; full 128K streamed from pinned RAM
+MAX_CTX="${MAX_CTX:-131072}"          # 128K per lane
+BATCH="${BATCH:-6}"                   # 6 concurrent lanes = 786K total slot ctx (set BATCH=8 KV_RESIDENT=8192 for 8x128K)
+KV_RESIDENT="${KV_RESIDENT:-16384}"   # 16K hot KV/lane in VRAM (95-98% VRAM hit at 16K ctx); full 128K streamed from pinned RAM
 CONV_CACHE_MIB="${CONV_CACHE_MIB:-4096}"
-BATCH_DF2="${BATCH_DF2:-1}"           # 1 = wide fused DFlash2+suffix batching (+10..26% at c=2,3,6,8); 0 = solo-only DFlash2
-BATCH_WIDE_DF2="${BATCH_WIDE_DF2:-1}" # Required on sm_86 with --spec 8 (win_cap=64)
-DF2_MAX_ACTIVE="${DF2_MAX_ACTIVE:-4}" # Auto-backoff DFlash2 above 4 active slots (keeps suffix active -> 402 tok/s @ c=8)
+BATCH_DF2="${BATCH_DF2:-0}"           # 0 = zero graph eviction + peak c=1 & cached-16K multi-lane; 1 = wide fused DF2 on short ctx
+BATCH_WIDE_DF2="${BATCH_WIDE_DF2:-1}" # Required on sm_86 with --spec 8 when BATCH_DF2=1 (win_cap=64)
+DF2_MAX_ACTIVE="${DF2_MAX_ACTIVE:-4}" # Auto-backoff DFlash2 above 4 active slots when BATCH_DF2=1
 EFFORT="${EFFORT:-off}"               # off | low | medium | high
 PR9141_TUNED="${PR9141_TUNED:-1}"     # 1 = v0.2.32 (#9141) VRAM reclamation + serving stack (P2=3 kept OFF)
 
