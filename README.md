@@ -11,9 +11,10 @@ Engine: **`Strata v0.2.32` (`5b5df5c`, engine `0.1.81`, Control `0.1.82`)**, nat
 Quants: **`UD-IQ4_XS`** trunk (`10,240/10,240` GPU experts) · **`Q8_0`** Engram/PLE (RAM-locked) · **`int8`** KV (`--kv-resident 8192` + streamed host KV) · **`DFlash2 Q4_0` + `Q4_0` selector** (`213 MiB`) + **`W64` suffix draft**
 
 ### `Strata v0.2.32` A/B (`UD-IQ4_XS`, `10,240/10,240` GPU Experts, Same-Prompt Suite)
-| Build / Config (`--kv-resident 8192`, `STRATA_BATCH_DF2=0`) | Free VRAM | Solo Code / JSON / Prose | 4.7K / 19.3K Prefill | `c=4` Agg | `c=6` Agg | `c=8` Agg | Tool Call |
+| Build / Config (`--kv-resident 8192`) | Free VRAM | Solo Code / JSON / Prose | 4.7K / 19.3K Prefill | `c=4` Agg | `c=6` Agg | `c=8` Agg | Tool Call |
 |---|---:|---|---:|---:|---:|---:|:---:|
-| **`v0.2.32` `W64` `8×128K` + `#9141` flags** *(new default)* | **`1,055 MiB`** | `376.8` / `345.9` / `265.9` | **`4,987 / 5,783`** | **`312.3`** (`78.1/l`) | `355.6` (`59.3/l`) | **`392.5`** (`49.1/l`) | **PASS** |
+| **`v0.2.32` `W64` `8×128K` + `WIDE_DF2=1` (`MAX_ACTIVE=4`)** *(new default)* | `737 MiB` | `331.9` *(code dec)* · `c=2`: **`308.3`** · `c=3`: **`334.0`** | `4,987 / 5,783` | `303.5` (`75.9/l`) | **`369.7`** (`61.6/l`) | **`402.1`** (`50.3/l`) | **PASS** |
+| **`v0.2.32` `W64` `8×128K` (`BATCH_DF2=0`)** *(peak `c=1`)* | **`1,055 MiB`** | `376.8` / `345.9` / `265.9` | **`4,987 / 5,783`** | **`312.3`** (`78.1/l`) | `355.6` (`59.3/l`) | `392.5` (`49.1/l`) | **PASS** |
 | **`v0.2.32` `W64` `6×128K` + `#9141` flags** *(max headroom)* | **`1,753 MiB`** | `385.2` / `347.7` / `266.4` | **`4,998 / 5,814`** | `308.5` (`77.1/l`) | **`362.0`** (`60.3/l`) | — | **PASS** |
 | Official prebuilt `v0.2.32` (`0.1.81` `W16`) `6×128K` + `#9141` | **`1,967 MiB`** | `379.1` / `392.5` / **`280.0`** | `4,755 / 5,327` | `282.1` (`70.5/l`) | `337.8` (`56.3/l`) | — | **PASS** |
 | Official prebuilt `v0.2.32` (`0.1.81` `W16`) `6×128K` stock | `1,319 MiB` | `340.4` / `368.8` / `275.5` | `4,360 / 5,074` | `225.1` (`56.3/l`) | `314.5` (`52.4/l`) | — | **PASS** |
@@ -43,9 +44,9 @@ Five choices make `8 × 128K` work on 24 GB VRAM without evicting a single exper
 3. **Compact `Q4_0` DFlash2 + `Q4_0` Selector (`dflash2-q4sel.pack`, `213 MiB`) + `--draft-fallback none`:**
    - Uses ~`294 MiB` total drafter VRAM including 40.5K draft head & ring (`--draft-tap block-input --spec 8 --draft-conf 0.35`).
    - Note: `STRATA_PROMPT_ATTN_P2=3` is deliberately kept **OFF** because 8-bit `u8×s8` softmax can clip small `<1/510` attention weights on sharp system/tool prompts (see `#8948`).
-4. **Disable per-slot DFlash2 during multi-lane batching (`STRATA_BATCH_DF2=0`):**
-   - Solo (`c=1`) requests automatically get full DFlash2 + Wide-64 (`345–385+ tok/s`).
-   - Multi-lane (`c=2..8`) requests skip duplicating drafter state across slots, reaching **`312.3` @ `c=4`**, **`355.6` @ `c=6`**, and **`392.5 tok/s` @ `c=8`**.
+4. **Wide Fused Batch Speculation (`STRATA_BATCH_DF2=1` + `STRATA_BATCH_WIDE_DF2=1` + `STRATA_DF2_MAX_ACTIVE_SLOTS=4`):**
+   - Eliminates the `c=2` V-dip (`244 → 308.3 tok/s`, `+26.3%`) and keeps per-slot suffix drafting active at `c=6..8` after DFlash2 backs off above 4 active slots (**`369.7 tok/s` @ `c=6`**, **`402.1 tok/s` @ `c=8`**, only `15 MiB`/slot private drafter ring, `737 MiB` VRAM still free).
+   - Note: on `sm_86` with `--spec 8`, `STRATA_BATCH_WIDE_DF2=1` is required alongside `STRATA_BATCH_DF2=1` (otherwise `win_cap` shrinks to `8` and `--spec 8` errors). Set `BATCH_DF2=0` if you prioritize peak `c=1` solo decode (`381` vs `332 tok/s`) over multi-lane scaling.
 5. **RAM-locked `Q8_0` Engram/PLE (`--ple-io ram` + `LimitMEMLOCK=infinity`) & Text-Only (`0 MiB` vision):**
    - Keeps the `20.3 GiB` PLE table locked in host RAM with zero VRAM footprint and avoids page-reclaim stalls.
 

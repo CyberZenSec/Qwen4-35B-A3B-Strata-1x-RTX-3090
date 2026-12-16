@@ -14,7 +14,9 @@ MAX_CTX="${MAX_CTX:-131072}"          # 128K per lane (set 65536 for 8x64K)
 BATCH="${BATCH:-8}"                   # 8 concurrent lanes = 1.05M total slot ctx (set 6 for 1,753 MiB free VRAM)
 KV_RESIDENT="${KV_RESIDENT:-8192}"    # 8K hot KV/lane in VRAM; full 128K streamed from pinned RAM
 CONV_CACHE_MIB="${CONV_CACHE_MIB:-4096}"
-BATCH_DF2="${BATCH_DF2:-0}"           # DFlash2 on solo (c=1), off during multi-lane batching
+BATCH_DF2="${BATCH_DF2:-1}"           # 1 = wide fused DFlash2+suffix batching (+10..26% at c=2,3,6,8); 0 = solo-only DFlash2
+BATCH_WIDE_DF2="${BATCH_WIDE_DF2:-1}" # Required on sm_86 with --spec 8 (win_cap=64)
+DF2_MAX_ACTIVE="${DF2_MAX_ACTIVE:-4}" # Auto-backoff DFlash2 above 4 active slots (keeps suffix active -> 402 tok/s @ c=8)
 EFFORT="${EFFORT:-off}"               # off | low | medium | high
 PR9141_TUNED="${PR9141_TUNED:-1}"     # 1 = v0.2.32 (#9141) VRAM reclamation + serving stack (P2=3 kept OFF)
 
@@ -97,6 +99,9 @@ if pr9141_tuned == "1":
     })
 if batch > 1:
     env["STRATA_BATCH_DF2"] = bdf2
+    if bdf2 != "0":
+        env["STRATA_BATCH_WIDE_DF2"] = "$BATCH_WIDE_DF2"
+        env["STRATA_DF2_MAX_ACTIVE_SLOTS"] = "$DF2_MAX_ACTIVE"
 
 cfg = {
     "exe": "$BIN_DIR/strata",
