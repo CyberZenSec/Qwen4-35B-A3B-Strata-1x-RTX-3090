@@ -4,7 +4,8 @@ set -euo pipefail
 
 STRATA_HOME="${STRATA_HOME:-$HOME/strata-qwen4}"
 STRATA_REPO="${STRATA_REPO:-https://github.com/Niko1221/Strata.git}"
-STRATA_REF="${STRATA_REF:-v0.2.32}"
+STRATA_REF="${STRATA_REF:-v0.2.33}"
+BUILD_JOBS="${BUILD_JOBS:-$(nproc)}"
 CUDA_IMAGE="${CUDA_IMAGE:-nvidia/cuda:12.8.1-devel-ubuntu24.04}"
 SRC="$STRATA_HOME/src/Strata"
 OUT="$STRATA_HOME/bin-sm86-w64"
@@ -45,7 +46,7 @@ docker run --rm \
       -DSTRATA_Q6K_EXPERTS=ON \
       -DSTRATA_PORTABLE=OFF \
       -DCMAKE_CUDA_ARCHITECTURES=86-real
-    cmake --build /tmp/build-sm86-w64 -j "$(nproc)" --target strata
+    cmake --build /tmp/build-sm86-w64 -j "'"$BUILD_JOBS"'" --target strata
     cp -a /tmp/build-sm86-w64/strata /out/strata
     for lib in libcudart.so.12 libcublas.so.12 libcublasLt.so.12; do
       cp -L "/usr/local/cuda/lib64/$lib" "/out/$lib"

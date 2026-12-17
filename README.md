@@ -1,13 +1,14 @@
-# Qwen4-35B-A3B on 1× RTX 3090 24 GB — 6×128K (`428 tok/s` @ `c=6`) & 8×128K (`1.05M` Ctx), Strata `v0.2.32` `W64`
+# Qwen4-35B-A3B on 1× RTX 3090 24 GB — 6×128K (`428 tok/s` @ `c=6`, `1,733 MiB` Free VRAM) & 8×128K (`1.05M` Ctx), Strata `v0.2.33` `W64`
 
 ![NVIDIA RTX 3090 24 GB — Qwen4-35B-A3B 428.2 tok/s @ c=6](assets/rtx3090-428tps-twitter.png)
 
 Reproducible recipe for serving **Qwen4-35B-A3B (`UD-IQ4_XS`)** on a **single NVIDIA RTX 3090 24 GB (`sm_86`)** while keeping **100% of MoE experts (`10,240 / 10,240`) resident in VRAM** with the **`zero-doorbell` CUDA graph active**, **zero CUDA graph evictions**, and up to **`428.2 tok/s` aggregate decode at `c=6`** (`75.1 tok/s` per stream, `1,221 MiB` startup free VRAM).
 
-> **What's new in this update (`Strata v0.2.32`, `5b5df5c`, engine `0.1.81` + Control `0.1.82`):**  
-> - **Fixed-width batch DFlash2 (`STRATA_BATCH_DF2=1 STRATA_BATCH_WIDE_DF2=1 STRATA_BATCH_DF2_CONF=0 STRATA_BATCH_DF2_MAXX=3 STRATA_BATCH_SUFFIX=0`):** Eliminates the 20+ CUDA graph eviction thrashes caused by variable-width `conf=0.35` batch drafting and lifts `6×128K` multi-lane throughput to **`398.2 tok/s` @ `c=4`** (`104.1/s` per stream) and **`428.2 tok/s` @ `c=6`** (`75.1/s` per stream) with `0` graph evictions.  
-> - **Sweet-spot `--kv-resident 12288` + `--vram-reserve-mib 768`:** Keeps **all `10,240/10,240` GPU experts + `zero-doorbell` ON** while giving **`1,221 MiB` startup free VRAM** (`299–859 MiB` still free after full `c=1..6` sweeps—`7.7×` more headroom than `16K` hot KV, and `+9.4%` faster at `15.5K c=6`!).  
-> - **Upstream PRs:** [PR #9141](https://github.com/Niko1221/Strata/pull/9141) + our [PR #9128](https://github.com/Niko1221/Strata/pull/9128) (`dense_i8_tc_mmvq` `T=33..64`) are shipped in stock `v0.2.32`; our defensive ring-log stash-preservation [PR #9924](https://github.com/Niko1221/Strata/pull/9924) can optionally be built via `STRATA_REF=pull/9924/head ./build.sh` (the fixed-width `MAXX=3` speedups also work out of the box on stock `v0.2.32`).
+> **What's new in `Strata v0.2.33` (`4f07a6b`) + Optimization Bridge:**
+> - **`STRATA_RTX30_Q4_EXACT=1` (`+514 MiB` startup / `+624 MiB` end-of-sweep free VRAM):** `v0.2.33`'s `CUDA_MODULE_LOADING=LAZY` (`+277 MiB`) + `STRATA_SLOT_SLIM=1` (`+237 MiB`) jump `6×128K @ 12K` free VRAM from `1,219 → 1,733 MiB` startup and `299 → 923 MiB` after full multi-lane sweeps (**`3.1×` more headroom**, `10,240/10,240` GPU experts + `zero-doorbell` ON, `0` graph evictions).
+> - **Critical `v0.2.33` `c=6` Uncap (`STRATA_RTX30_Q4_DF2_CAP=0 STRATA_RTX30_Q4_SERVE_FAIR=0`, auto-applied in `serve.sh`):** Default `STRATA_RTX30_Q4_EXACT=1` silently caps `BATCH_DF2` at 4 active slots and throttles drafts above a 35 ms writer gap (`c=6` drops `403.3 → 378.4 tok/s`, `-6.2%`). Disabling those two guards immediately restores `c=4` (`336.8 → 376.3 tok/s`, `+11.7%`) and `c=6` (`378.4 → 405.4 tok/s` cold).
+> - **Opt-in `RTX30_FAST=1` (`STRATA_RTX30_Q4=1`):** Verified `16/16` clean on deterministic JSON/tool/math probes (`7.6s`) and lifts solo JSON by **`+15.9%`** (`363 → 421 tok/s`).
+> - **What's carried over from `v0.2.32`:** Fixed-width batch DFlash2 (`MAXX=3, CONF=0, SUFFIX=0`, `0` graph evictions, up to **`428.2 tok/s` @ `c=6`**), sweet-spot `--kv-resident 12288` + `--vram-reserve-mib 768`, and upstream [PR #9141](https://github.com/Niko1221/Strata/pull/9141) / [PR #9128](https://github.com/Niko1221/Strata/pull/9128) (plus defensive [PR #9924](https://github.com/Niko1221/Strata/pull/9924)).
 
 ## Verified Results (`1× RTX 3090 24 GB`, `sm_86`, CUDA `12.8.93`, GCC `13.3.0`)
 
@@ -43,7 +44,21 @@ Quants: **`UD-IQ4_XS`** trunk (`10,240/10,240` GPU experts) · **`Q8_0`** Engram
 | Official prebuilt `v0.2.32` (`0.1.81` `W16`) `6×128K` stock | `1,319 MiB` | `340.4` / `368.8` / `275.5` | `4,360 / 5,074` | `225.1` (`56.3/l`) | `314.5` (`52.4/l`) | — | **PASS** |
 | Previous `0.1.78` + PR `#8948` `W64` `6×128K` (`P2=0`) | `1,121 MiB` | **`460.6` / `417.6`** / `273.3` | `4,882 / 5,797` | `275.5` (`68.9/l`) | `341.6` (`56.9/l`) | — | **PASS** |
 
-*Full JSON receipts: [results/sm86_v0232_results.json](results/sm86_v0232_results.json) (and earlier `#8948` deep-context receipts in [results/sm86_pr8948_results.json](results/sm86_pr8948_results.json)).*
+*Full JSON receipts: [results/sm86_v0233_bridge_results.json](results/sm86_v0233_bridge_results.json), [results/sm86_v0232_results.json](results/sm86_v0232_results.json), and [results/sm86_pr8948_results.json](results/sm86_pr8948_results.json).*
+
+### `Strata v0.2.33` (`4f07a6b`) & Follow-Up Optimization Bridge (`1× RTX 3090 24 GB`, `10,240/10,240` Experts, `zero-doorbell` ON, `0` Evictions)
+| Arm (`UD-IQ4_XS`, `sm_86` `W64`, `temp=0`, `seed=42`) | Start → End Free VRAM | Captures | Solo (`code/json/prose`) | Prefill (`4.7K / 19.3K`) | Short `c=2 / 4 / 6 (/ 8)` | Cached `19.3K` `c=1(str) / 2 / 4 / 6` | 41-pt Quality |
+|---|---|---:|---|---:|---:|---:|---|
+| **`v0.2.32` baseline** (`6×128K @ 12K`, warm) | `1,221 → 147 MiB` | `44+` | `402.8 / 432.1 / 273.6` | `4,950 / 5,983` | `302.2 / 391.9 / 420.0` | `313.6s / 133.8 / 134.3 / 125.8` | `40/41` |
+| **`v0.2.33` stock** (`4f07a6b`, same env, cold) | `1,219 → 299 MiB` | `44` | `378.6 / 346.4 / 266.5` | `4,929 / 5,927` | `301.3 / 362.0 / 403.3` | `334.5s / 123.0 / 125.2 / 107.4` | — |
+| **`v0.2.33` + `RTX30_Q4_EXACT=1` uncapped** (`DF2_CAP=0 SERVE_FAIR=0`) | **`1,733 → 923 MiB`** (`+624` end) | `38` | `395.9 / 363.3 / 274.8` | `4,917 / 5,586` | `281.4 / 376.3 / 405.4` | `323.3s / 115.9 / 121.4 / 103.0` | — |
+| **`v0.2.33` + `RTX30_Q4=1` fast uncapped** | **`1,733 → 897 MiB`** | `43` | `396.5 / 421.1 / 274.8` | `4,926 / 5,543` | `278.7 / 360.2 / 401.9` | `282.0s / 122.2 / 122.9 / 109.3` | **`16/16`** probe |
+| **Fixed-graph prefix + adaptive DF2 (`L3-v1`)** `6×128K @ 12K` *(warm)* | **`1,733 → 1,479 MiB`** (**`10×` live**) | **`9`** (`-79.5%`) | **`412.8 / 442.2 / 272.8`** | **`4,981 / 6,078`** | `229.0 / 380.3 / 402.0` *(cold `c=6`: `416.9`)* | **`373.4s`** `/ 114.6 / 114.4 / 113.3` | — |
+| **Fixed-graph (`L3-v1`) `6×128K @ 20K`** *(`24K` also fits: `865→619 MiB`)* | **`1,159 → 883 MiB`** | **`9`** | **`413.5 / 443.4 / 272.9`** | **`4,997 / 6,007`** | `300.2 / 281.3 / 413.1` | `341.9s / 97.9 / 110.3 / 106.2` | **`40/41` + `4/4` + `6/6`** |
+| **Fixed-graph (`L3-v1`) `8×128K @ 12K` + `BATCH_DF2=1`** | **`951 → 673 MiB`** (`4.6×` live) | **`12`** | **`411.7 / 439.6 / 271.4`** | `4,962 / 6,016` | `299.9 / 310.6 / 411.7 / 385.2` *(cold `c=8`: **`402.4`**)* | `340.5s / 127.3 / 104.9 / 105.9` | — |
+| **Fixed-graph `slack=1` (`L3-v2`) + `STRATA_CKPT_GDN_BF16=1` (`L4`)** `6×128K @ 12K` *(warm)* | **`1,733 → 935 MiB`** (`6.4×` live, **`-29.4%` host RAM**) | `38` | **`412.1 / 443.3 / 272.9`** | `4,903 / 5,986` | `285.8 / 363.1 / 398.9` *(cold: `298.5/371.9/401.0`)* | `315.0s /` **`136.3 / 138.9`** `/ 122.0` | **`40/41` + `4/4` + `6/6`** |
+
+*Note on `19.3K` `c=6`: at `19.3K` depth, `--kv-resident 12288` already achieves **`97.4%` VRAM KV hit rate** (QSA sparse attention only reads top-K blocks + sliding window); wall throughput is dominated by serialized suffix prefill/cache-restore across 6 concurrent lanes (~5.1s of 9.7s wall), while pure decode sustains `~264 tok/s` agg (`43.9/lane`).*
 
 ### Deep `122K` Context & Earlier `0.1.78` Reference Sweeps
 | Workload / Config | Throughput | Resident Experts | Notes |
@@ -96,12 +111,12 @@ Five choices make `8 × 128K` work on 24 GB VRAM without evicting a single exper
 - **System RAM:** ≥ 48 GB (64 GB recommended; `ulimit -l unlimited` or systemd `LimitMEMLOCK=infinity`)
 - **Software:** Linux x86_64, NVIDIA driver supporting CUDA 12.8+, Docker (for clean CUDA 12.8.1 build), Python 3.10+
 
-### 2. Build Native `sm_86` Wide-64 Strata (`v0.2.32` / engine `0.1.81`)
+### 2. Build Native `sm_86` Wide-64 Strata (`v0.2.33` / `4f07a6b`)
 ```bash
 export STRATA_HOME="$HOME/strata-qwen4"
 ./build.sh
 ```
-This clones `Niko1221/Strata` at tag `v0.2.32` (`5b5df5c`), builds with:
+This clones `Niko1221/Strata` at tag `v0.2.33` (`4f07a6b`), builds with:
 - `-DSTRATA_GEOMETRY=q4_lite`
 - `-DSTRATA_WINDOW_MAX_T=64` (Wide-64 verification — faster prefill & `c=4..8` batching than the prebuilt `W16` release binary)
 - `-DSTRATA_NATIVE_EXPERTS=ON -DSTRATA_Q6K_EXPERTS=ON -DSTRATA_PORTABLE=OFF`
@@ -164,7 +179,7 @@ python3 bench/smoke_6x128k.py --url http://127.0.0.1:18038
 ```
 
 ## Related Upstream Links
-- [Niko1221/Strata v0.2.32](https://github.com/Niko1221/Strata/releases/tag/v0.2.32) (Engine `0.1.81`, Control `0.1.82`)
+- [Niko1221/Strata v0.2.33](https://github.com/Niko1221/Strata/releases/tag/v0.2.33) / [v0.2.32](https://github.com/Niko1221/Strata/releases/tag/v0.2.32) (`STRATA_RTX30_Q4_EXACT`, `CUDA_MODULE_LOADING=LAZY`, `STRATA_SLOT_SLIM`)
 - [PR #9924](https://github.com/Niko1221/Strata/pull/9924) *(open)* — Defensive DFlash2 ring-log stash preservation across batch slot give-back & state copies
 - [PR #9141](https://github.com/Niko1221/Strata/pull/9141) *(merged in `v0.2.32`)* — Consolidated CUDA performance, VRAM reclamation & serving stack
 - [PR #9128](https://github.com/Niko1221/Strata/pull/9128) *(shipped in `v0.2.32`, commit `b3ce5d1f35`)* — `dense_i8_tc_mmvq` `T=33..64` fix

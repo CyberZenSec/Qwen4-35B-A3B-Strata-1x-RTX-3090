@@ -1,0 +1,128 @@
+{
+  "timestamp": "2026-12-16T19:31:00",
+  "hardware": "1x NVIDIA GeForce RTX 3090 24 GB (sm_86, CUDA 12.8.93, driver 595.112.07, 62 GiB RAM)",
+  "model": "Qwen4-35B-A3B UD-IQ4_XS (10,240/10,240 GPU experts, zero-doorbell CUDA graph ON, int8 streamed KV)",
+  "cuda_pr_validations": {
+    "lever2_da5cf4a": "BUILD PASS (CUDA 12.8 sm_86-real W64) + dflash2_parity --batch-slots PASS (24/24 S=8 nd=3, 55/56 S=8 nd=7; serial=2.453 ms vs batched=3.092 ms = 0.79x, confirming FUSED stays R9700-only by default) + 40/41 + 4/4 c=4 + 6/6 c=6",
+    "lever3_e586558": "BUILD PASS (CUDA 12.8 sm_86-real W64) + batch_groups_test PASS (including max_pad_slack=1 round-robin guard) + 40/41 + 4/4 c=4 + 6/6 c=6, 0 graph evictions",
+    "lever4_301e60b": "BUILD PASS (CUDA 12.8 sm_86-real W64) + slot_slim_test PASS + STRATA_CKPT_GDN_BF16=1 verified (-29.4% conversation snapshot RAM: 559.9 -> 395.2 MB per 19.3K conversation) + 40/41 + 4/4 c=4 + 6/6 c=6"
+  },
+  "rows": [
+    {
+      "stage": "Live Strata v0.2.32 Baseline (6x128K, 12K KV, warm)",
+      "status": "BASELINE",
+      "start_end_free_mib": "1221 -> 147",
+      "batch_captures": "+7 (44+ cold)",
+      "graph_evictions": 0,
+      "solo": "402.8 / 432.1 / 273.6",
+      "prefill_4k_19k": "4950 / 5983",
+      "short_c2_4_6": "302.2 / 391.9 / 420.0",
+      "ctx19k_c1str_2_4_6": "313.6s / 133.8 / 134.3 / 125.8",
+      "quality": "40/41 (prior)"
+    },
+    {
+      "stage": "Phase 0A: Clean v0.2.33 stock (4f07a6b, same env, cold)",
+      "status": "BASELINE_0233",
+      "start_end_free_mib": "1219 -> 299",
+      "batch_captures": 44,
+      "graph_evictions": 0,
+      "solo": "378.6 / 346.4 / 266.5",
+      "prefill_4k_19k": "4929 / 5927",
+      "short_c2_4_6": "301.3 / 362.0 / 403.3",
+      "ctx19k_c1str_2_4_6": "334.5s / 123.0 / 125.2 / 107.4"
+    },
+    {
+      "stage": "Phase 0B: v0.2.33 + STRATA_RTX30_Q4_EXACT=1 (default)",
+      "status": "REGRESSED_C6 (-6.2%: silent DF2_CAP=4 + 35ms SERVE_FAIR)",
+      "start_end_free_mib": "1733 start (+514)",
+      "batch_captures": 42,
+      "graph_evictions": 0,
+      "solo": "398.9 / 363.5 / 275.3",
+      "prefill_4k_19k": "4927 / 5684",
+      "short_c2_4_6": "278.1 / 336.8 / 378.4",
+      "ctx19k_c1str_2_4_6": "295.6s / 126.8 / 126.2 / 107.5"
+    },
+    {
+      "stage": "Phase 0D: v0.2.33 + RTX30_Q4_EXACT=1 uncapped (DF2_CAP=0 SERVE_FAIR=0)",
+      "status": "KEPT (+514 MiB start / +624 MiB end VRAM, recovers c=4/c=6)",
+      "start_end_free_mib": "1733 -> 923",
+      "batch_captures": 38,
+      "graph_evictions": 0,
+      "solo": "395.9 / 363.3 / 274.8",
+      "prefill_4k_19k": "4917 / 5586",
+      "short_c2_4_6": "281.4 / 376.3 / 405.4",
+      "ctx19k_c1str_2_4_6": "323.3s / 115.9 / 121.4 / 103.0"
+    },
+    {
+      "stage": "Phase 0E: v0.2.33 + RTX30_Q4=1 fast uncapped",
+      "status": "CLEAN (16/16 probe in 7.6s; +15.9% solo JSON)",
+      "start_end_free_mib": "1733 -> 897",
+      "batch_captures": 43,
+      "graph_evictions": 0,
+      "solo": "396.5 / 421.1 / 274.8",
+      "prefill_4k_19k": "4926 / 5543",
+      "short_c2_4_6": "278.7 / 360.2 / 401.9",
+      "ctx19k_c1str_2_4_6": "282.0s / 122.2 / 122.9 / 109.3",
+      "quality": "16/16 fast probe"
+    },
+    {
+      "stage": "Lever 2 (da5cf4a): draft_slots() + slim clones on sm_86",
+      "status": "DROPPED_FOR_SM86 (keep R9700-only; CUDA parity PASS + 40/41 earned)",
+      "start_end_free_mib": "1733 -> 789 (FUSED=1)",
+      "batch_captures": 43,
+      "graph_evictions": 0,
+      "solo": "399.1 / 361.2 / 273.2",
+      "prefill_4k_19k": "4929 / 5655",
+      "short_c2_4_6": "268.5 / 369.5 / 398.2",
+      "ctx19k_c1str_2_4_6": "313.6s / 113.8 / 118.1 / 104.5",
+      "quality": "40/41 + 4/4 c=4 + 6/6 c=6 (FUSED=0)"
+    },
+    {
+      "stage": "Lever 3-v1 (09c3d69, strict prefix): 6x128K @ 12K (warm)",
+      "status": "KEPT_FOR_MIN_VRAM (-79.5% captures 44->9, 1,479 MiB end free = 10x live)",
+      "start_end_free_mib": "1733 -> 1479",
+      "batch_captures": 9,
+      "graph_evictions": 0,
+      "solo": "412.8 / 442.2 / 272.8",
+      "prefill_4k_19k": "4981 / 6078",
+      "short_c2_4_6": "229.0 / 380.3 / 402.0 (cold c=6: 416.9)",
+      "ctx19k_c1str_2_4_6": "373.4s / 114.6 / 114.4 / 113.3"
+    },
+    {
+      "stage": "Lever 3-v1 (09c3d69): 6x128K @ 20K hot KV (+67% hot KV)",
+      "status": "KEPT (unlocks 20K/24K hot KV at 100% GPU experts + zero-doorbell)",
+      "start_end_free_mib": "1159 -> 883 (24K: 865 -> 619)",
+      "batch_captures": 9,
+      "graph_evictions": 0,
+      "solo": "413.5 / 443.4 / 272.9 (warm)",
+      "prefill_4k_19k": "4997 / 6007",
+      "short_c2_4_6": "300.2 / 281.3 / 413.1",
+      "ctx19k_c1str_2_4_6": "341.9s / 97.9 / 110.3 / 106.2",
+      "quality": "40/41 + 4/4 c=4 + 6/6 c=6"
+    },
+    {
+      "stage": "Lever 3-v1 (09c3d69): 8x128K (1.05M ctx) @ 12K hot KV + BATCH_DF2=1",
+      "status": "KEPT (unlocks 8x128K + 12K KV + BATCH_DF2 at 100% experts & 673 MiB end free)",
+      "start_end_free_mib": "951 -> 673",
+      "batch_captures": 12,
+      "graph_evictions": 0,
+      "solo": "411.7 / 439.6 / 271.4 (warm)",
+      "prefill_4k_19k": "4962 / 6016",
+      "short_c2_4_6": "299.9 / 310.6 / 411.7 / c8=385.2 (cold c8=402.4)",
+      "ctx19k_c1str_2_4_6": "340.5s / 127.3 / 104.9 / 105.9"
+    },
+    {
+      "stage": "Lever 3-v2 (e586558, slack=1) + Lever 4 (301e60b, BF16 GDN ckpts): 6x128K @ 12K (warm)",
+      "status": "KEPT_PRODUCTION_CANDIDATE (6.4x end VRAM vs live, -29.4% conv cache RAM, fixes c=4/19K round-robin)",
+      "start_end_free_mib": "1733 -> 935",
+      "batch_captures": 38,
+      "graph_evictions": 0,
+      "solo": "412.1 / 443.3 / 272.9",
+      "prefill_4k_19k": "4903 / 5986",
+      "short_c2_4_6": "285.8 / 363.1 / 398.9 (cold: 298.5/371.9/401.0)",
+      "ctx19k_c1str_2_4_6": "315.0s / 136.3 / 138.9 / 122.0",
+      "quality": "40/41 + 4/4 c=4 + 6/6 c=6"
+    }
+  ],
+  "key_diagnosis_19k_drop": "At 19.3K context, --kv-resident 12288 already achieves 97.4% VRAM hit rate (QSA sparse attention only reads top-K blocks + sliding window). The 420 -> 125.8 wall tok/s drop at 19.3K c=6 is dominated by serialized suffix prefill/cache-restore across 6 concurrent lanes (~5.1s of 9.7s wall), while pure decode runs ~264 tok/s agg (~43.9 tok/s/lane). Raising --kv-resident to 20K/24K improves deep-context robustness and cuts host reads on 32K-115K prompts, while v0.2.33 + Lever 3 + Lever 4 delivers +788 to +1,332 MiB end-of-sweep VRAM headroom, -29.4% host conv-cache RAM, and unlocks 8x128K @ 12K KV + BATCH_DF2=1."
+}
